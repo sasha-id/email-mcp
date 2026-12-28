@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AccountManager } from '../accounts.js';
+import { passwordVariable } from '../config.js';
 import { ok, run } from './helpers.js';
 
 export function registerListAccounts(server: McpServer, manager: AccountManager): void {
@@ -16,7 +17,13 @@ export function registerListAccounts(server: McpServer, manager: AccountManager)
           const account = manager.account(name);
           let auth: string;
           if (account.auth.type === 'password') {
-            auth = account.auth.pass.startsWith('op://') ? 'password (1Password ref)' : 'password (literal)';
+            const variable = passwordVariable(account.auth.pass);
+            auth =
+              variable !== undefined
+                ? `password (environment variable ${variable})`
+                : account.auth.pass.startsWith('op://')
+                  ? 'password (1Password ref)'
+                  : 'password (literal)';
           } else {
             const state = manager.m365(name).tokenState();
             auth =

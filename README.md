@@ -15,9 +15,12 @@ npm run build
 Copy `accounts.example.json` to `~/.config/email-mcp/accounts.json` (or set
 `EMAIL_MCP_CONFIG`) and fill in your accounts.
 
-- `auth.type: "password"` — plain IMAP LOGIN / SMTP AUTH. `pass` is either a
-  literal or a 1Password reference (`op://vault/item/field`), resolved via
-  `op read` at first use — the `op` CLI must be signed in.
+- `auth.type: "password"` — plain IMAP LOGIN / SMTP AUTH. `pass` is one of:
+  - a literal;
+  - an environment variable reference, `"${NAME}"` as the whole value. An unset
+    or empty variable fails only the accounts that name it;
+  - a 1Password reference (`op://vault/item/field`), resolved via `op read` at
+    first use — the `op` CLI must be signed in.
 - `auth.type: "m365-oauth"` — Exchange Online / Microsoft 365 via XOAUTH2
   device-code flow (basic-auth IMAP is dead there). `tenant` is your domain or
   tenant ID; `clientId` is optional and defaults to Thunderbird's public client.

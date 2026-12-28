@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSecretCache, loadConfig, resolvePassword } from '../src/config.js';
 
 function writeConfig(obj: unknown): string {
@@ -79,5 +79,24 @@ describe('resolvePassword', () => {
     await expect(resolvePassword('op://Private/item/password', reader)).rejects.toThrow(
       /1Password reference.*op CLI/,
     );
+  });
+
+  describe('${NAME} references', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('reads the password from the named environment variable, unchanged', async () => {
+      vi.stubEnv('TEST_MAIL_PASSWORD', 'a"b\\c$d');
+      await expect(resolvePassword('${TEST_MAIL_PASSWORD}')).resolves.toBe('a"b\\c$d');
+    });
+
+    it('names the variable when it is unset or empty', async () => {
+      await expect(resolvePassword('${TEST_MAIL_PASSWORD}')).rejects.toThrow(/TEST_MAIL_PASSWORD is not set/);
+      vi.stubEnv('TEST_MAIL_PASSWORD', '');
+      await expect(resolvePassword('${TEST_MAIL_PASSWORD}')).rejects.toThrow(/TEST_MAIL_PASSWORD is not set/);
+    });
+
+    it('takes a reference inside a longer password literally', async () => {
+      await expect(resolvePassword('x${TEST_MAIL_PASSWORD}')).resolves.toBe('x${TEST_MAIL_PASSWORD}');
+    });
   });
 });
