@@ -7,6 +7,8 @@ const IDLE_MS = 5 * 60_000;
 // A busy connection is never reaped... except a wedged one: an operation hung
 // past this ceiling is presumed dead and the connection is recycled anyway.
 const BUSY_CAP_MS = 30 * 60_000;
+/** How long a connection waits on one address of the host before it tries the next. */
+const ADDRESS_ATTEMPT_MS = 2000;
 
 export interface ImapConnectOptions {
   host: string;
@@ -14,7 +16,7 @@ export interface ImapConnectOptions {
   secure: boolean;
   auth: { user: string; pass?: string; accessToken?: string };
   logger: false;
-  tls: { autoSelectFamily: boolean };
+  tls: { autoSelectFamily: boolean; autoSelectFamilyAttemptTimeout: number };
 }
 
 export type MakeClient = (opts: ImapConnectOptions) => ImapFlow;
@@ -143,11 +145,11 @@ export class AccountManager {
       secure: account.imap.secure ?? account.imap.port === 993,
       auth: await this.imapAuth(name),
       logger: false,
-      // Dual-stack hosts with high IPv4 RTT lose Node's 250ms happy-eyeballs race on
-      // every connection attempt. The option has to be nested under `tls`: ImapFlow
-      // builds its net/tls.connect options from {host, servername, port} plus
-      // `options.tls`, so a top-level autoSelectFamily is dropped without a warning.
-      tls: { autoSelectFamily: false },
+      // Try the host's other addresses when one fails (a network whose IPv6 is broken), and
+      // give each longer than Node's 250 ms, which a slow handshake overruns every time. The
+      // options have to be nested under `tls`: ImapFlow builds its net/tls.connect options
+      // from {host, servername, port} plus `options.tls` and drops them at the top level.
+      tls: { autoSelectFamily: true, autoSelectFamilyAttemptTimeout: ADDRESS_ATTEMPT_MS },
     };
   }
 
