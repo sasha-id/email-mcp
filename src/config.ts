@@ -79,7 +79,18 @@ export function clearSecretCache(): void {
   secretCache.clear();
 }
 
+/** The variable a whole-value `${NAME}` password names; undefined for any other password. */
+export function passwordVariable(pass: string): string | undefined {
+  return /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(pass)?.[1];
+}
+
 export async function resolvePassword(pass: string, reader: OpReader = opRead): Promise<string> {
+  const variable = passwordVariable(pass);
+  if (variable !== undefined) {
+    const value = process.env[variable];
+    if (!value) throw new Error(`Environment variable ${variable} is not set; the account's password refers to it.`);
+    return value;
+  }
   if (!pass.startsWith('op://')) return pass;
   const cached = secretCache.get(pass);
   if (cached !== undefined) return cached;
