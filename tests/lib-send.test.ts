@@ -121,7 +121,7 @@ describe('dedicated IMAP connection', () => {
       secure: true,
       auth: { user: 'me@example.com', pass: 'hunter2' },
       logger: false,
-      tls: { autoSelectFamily: false },
+      tls: { autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 2000 },
     });
   });
 

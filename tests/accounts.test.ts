@@ -1,3 +1,4 @@
+import { type AddressInfo, connect, createServer, type LookupFunction } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccountManager } from '../src/accounts.js';
 import { FakeImap, fakeConfig, managerWith } from './fakes.js';
@@ -45,22 +46,36 @@ describe('AccountManager', () => {
     expect(opts[0].secure).toBe(true); // port 993 implies TLS
   });
 
-  it('disables happy-eyeballs autoSelectFamily under tls, where ImapFlow reads it', async () => {
-    // Dual-stack hosts with high IPv4 RTT lose Node's 250ms happy-eyeballs race on
-    // every connection; pin the family choice instead. ImapFlow only forwards
-    // `options.tls` to net/tls.connect, so nesting is what makes this take effect —
-    // the same flag at the top level is accepted and ignored.
-    const fake = new FakeImap();
-    const opts: Array<Record<string, unknown>> = [];
-    const manager = new AccountManager(fakeConfig(), {
-      makeClient: o => {
-        opts.push(o as never);
-        return fake as never;
-      },
-    });
-    await manager.withClient('personal', async () => null);
-    expect(opts[0].tls).toEqual({ autoSelectFamily: false });
-    expect(opts[0].autoSelectFamily).toBeUndefined();
+  it('nests the address fallback under tls, where ImapFlow reads it, with more than the default 250 ms per address', async () => {
+    const opts = await managerWith(new FakeImap()).imapConnectOptions('personal');
+    expect(opts.tls).toEqual({ autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 2000 });
+    expect(opts).not.toHaveProperty('autoSelectFamily');
+  });
+
+  it('connects over IPv4 when the IPv6 address the name gives first refuses', async () => {
+    const server = createServer(socket => socket.end());
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const addresses = [
+      { address: '::1', family: 6 },
+      { address: '127.0.0.1', family: 4 },
+    ];
+    const lookup: LookupFunction = (_host, options, callback) =>
+      options.all ? callback(null, addresses) : callback(null, addresses[0].address, addresses[0].family);
+    try {
+      const { tls } = await managerWith(new FakeImap()).imapConnectOptions('personal');
+      const { port } = server.address() as AddressInfo;
+      const remote = await new Promise<string | undefined>((resolve, reject) => {
+        const socket = connect({ host: 'mail.example.com', port, lookup, ...tls });
+        socket.once('connect', () => {
+          resolve(socket.remoteAddress);
+          socket.destroy();
+        });
+        socket.once('error', reject);
+      });
+      expect(remote).toBe('127.0.0.1');
+    } finally {
+      server.close();
+    }
   });
 
   it('retries exactly once on a dropped connection', async () => {
