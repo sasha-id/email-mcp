@@ -90,6 +90,7 @@ describe('resolvePassword', () => {
     });
 
     it('names the variable when it is unset or empty', async () => {
+      vi.stubEnv('TEST_MAIL_PASSWORD', undefined);
       await expect(resolvePassword('${TEST_MAIL_PASSWORD}')).rejects.toThrow(/TEST_MAIL_PASSWORD is not set/);
       vi.stubEnv('TEST_MAIL_PASSWORD', '');
       await expect(resolvePassword('${TEST_MAIL_PASSWORD}')).rejects.toThrow(/TEST_MAIL_PASSWORD is not set/);
